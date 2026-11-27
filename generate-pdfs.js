@@ -90,21 +90,28 @@ async function findFitScale(page, f) {
       .pdf-cta {
         display: none !important;
       }
-      /* Larger "personal" block: name, contact details, photo and summary */
-      .resume-name {
-        font-size: 3.25rem !important;
-      }
-      .resume-tagline {
-        font-size: 1.5rem !important;
-      }
-      .resume-contact {
-        font-size: 0.95rem !important;
-      }
-      .resume-profile-image {
-        max-width: 170px !important;
-      }
+      /* Larger summary text under the photo */
       .resume-intro {
-        font-size: 1.05rem !important;
+        font-size: 1.3rem !important;
+      }
+      /* Larger contact details (top right) */
+      .resume-contact {
+        font-size: 1rem !important;
+      }
+      /* Larger side column: Education, Skills, Languages, Interests */
+      .resume-aside .item,
+      .resume-education-list,
+      .resume-awards-list,
+      .resume-lang-list,
+      .resume-interests-list {
+        font-size: 1.1rem !important;
+      }
+      .resume-aside .item-title {
+        font-size: 1.2rem !important;
+      }
+      .resume-degree-time-org,
+      .resume-degree-time {
+        font-size: 0.95rem !important;
       }
     `
   });
