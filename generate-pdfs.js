@@ -7,6 +7,10 @@ const url = `http://localhost:8080/${repoName}/`;
 const publicDir = path.join(__dirname, 'public');
 
 const MARGIN_IN = 0.4;
+// How full the page should be (1 = edge to edge). Slightly under 1 leaves a
+// safety buffer so the last line never spills onto a second page.
+const FILL = 0.985;
+
 const formats = [
   { file: 'public/resume.a4.pdf', format: 'A4', widthIn: 8.27, heightIn: 11.69 },
   { file: 'public/resume.letter.pdf', format: 'Letter', widthIn: 8.5, heightIn: 11 }
@@ -30,6 +34,32 @@ const mimeFor = (ext) => {
   }
 };
 
+// Finds the narrowest layout width (= largest text size) whose content,
+// scaled down to the page width, still fits on a single page.
+async function findFitScale(page, f) {
+  const printableW = (f.widthIn - 2 * MARGIN_IN) * 96;
+  const printableH = (f.heightIn - 2 * MARGIN_IN) * 96;
+
+  const fits = async (w) => {
+    await page.setViewport({ width: w, height: 1000 });
+    const h = await page.evaluate(() => document.documentElement.scrollHeight);
+    return h * (printableW / w) <= printableH * FILL;
+  };
+
+  let lo = 700;  // assumed too narrow (content too tall)
+  let hi = 3000; // assumed wide enough to fit
+
+  if (await fits(lo)) return Math.min(printableW / lo, 1.5);
+
+  while (hi - lo > 2) {
+    const mid = Math.round((lo + hi) / 2);
+    if (await fits(mid)) hi = mid;
+    else lo = mid;
+  }
+
+  return Math.min(Math.max(printableW / hi, 0.1), 2);
+}
+
 (async () => {
   const browser = await puppeteer.launch({
     headless: 'new',
@@ -45,6 +75,36 @@ const mimeFor = (ext) => {
     content: `
       .container, .container-lg, .container-xl, .container-xxl {
         max-width: 100% !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+      }
+      /* Trim the on-screen card chrome so the space goes to the text instead */
+      .resume-wrapper {
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        padding: 1.25rem !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      /* No download links inside the downloadable files */
+      .pdf-cta {
+        display: none !important;
+      }
+      /* Larger "personal" block: name, contact details, photo and summary */
+      .resume-name {
+        font-size: 3.25rem !important;
+      }
+      .resume-tagline {
+        font-size: 1.5rem !important;
+      }
+      .resume-contact {
+        font-size: 0.95rem !important;
+      }
+      .resume-profile-image {
+        max-width: 170px !important;
+      }
+      .resume-intro {
+        font-size: 1.05rem !important;
       }
     `
   });
@@ -96,24 +156,9 @@ const mimeFor = (ext) => {
 
   await new Promise((resolve) => setTimeout(resolve, 500));
 
-  // Fit everything on ONE page: widen the layout until the content,
-  // scaled to the page width, is short enough to fit the page height
   for (const f of formats) {
-    const printableW = (f.widthIn - 2 * MARGIN_IN) * 96;
-    const printableH = (f.heightIn - 2 * MARGIN_IN) * 96;
-    let scale = printableW / 900;
-
-    for (let w = 900; w <= 2400; w += 50) {
-      await page.setViewport({ width: w, height: 1000 });
-      const contentH = await page.evaluate(
-        () => document.documentElement.scrollHeight
-      );
-      scale = printableW / w;
-      if (contentH * scale <= printableH * 0.97) break;
-    }
-
-    scale = Math.min(Math.max(scale, 0.1), 2);
-    console.log(`${f.format}: using scale ${scale.toFixed(2)}`);
+    const scale = await findFitScale(page, f);
+    console.log(`${f.format}: using scale ${scale.toFixed(3)}`);
 
     await page.pdf({
       path: f.file,
