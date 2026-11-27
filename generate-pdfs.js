@@ -34,30 +34,46 @@ const mimeFor = (ext) => {
   }
 };
 
-// Finds the narrowest layout width (= largest text size) whose content,
-// scaled down to the page width, still fits on a single page.
-async function findFitScale(page, f) {
+// The layout is always rendered at a fixed desktop width (two columns), and
+// the text size is grown until the content fills the page, so the text gets
+// as large as the page allows instead of shrinking to fit.
+const LAYOUT_W = 1200;
+const MIN_FONT = 6;
+const MAX_FONT = 40;
+
+async function fitFontSize(page, f) {
   const printableW = (f.widthIn - 2 * MARGIN_IN) * 96;
   const printableH = (f.heightIn - 2 * MARGIN_IN) * 96;
+  const scale = printableW / LAYOUT_W;
 
-  const fits = async (w) => {
-    await page.setViewport({ width: w, height: 1000 });
+  await page.setViewport({ width: LAYOUT_W, height: 200 });
+
+  const setSize = (px) =>
+    page.evaluate((v) => {
+      document.documentElement.style.fontSize = v + 'px';
+    }, px);
+
+  const fits = async (px) => {
+    await setSize(px);
     const h = await page.evaluate(() => document.documentElement.scrollHeight);
-    return h * (printableW / w) <= printableH * FILL;
+    return h * scale <= printableH * FILL;
   };
 
-  let lo = 700;  // assumed too narrow (content too tall)
-  let hi = 3000; // assumed wide enough to fit
+  let lo = MIN_FONT; // fits
+  let hi = MAX_FONT; // assumed too big
 
-  if (await fits(lo)) return Math.min(printableW / lo, 1.5);
-
-  while (hi - lo > 2) {
-    const mid = Math.round((lo + hi) / 2);
-    if (await fits(mid)) hi = mid;
-    else lo = mid;
+  if (await fits(hi)) {
+    return { scale, px: hi };
   }
 
-  return Math.min(Math.max(printableW / hi, 0.1), 2);
+  while (hi - lo > 0.05) {
+    const mid = (lo + hi) / 2;
+    if (await fits(mid)) lo = mid;
+    else hi = mid;
+  }
+
+  await setSize(lo);
+  return { scale, px: lo };
 }
 
 (async () => {
@@ -90,28 +106,41 @@ async function findFitScale(page, f) {
       .pdf-cta {
         display: none !important;
       }
-      /* Larger summary text under the photo */
-      .resume-intro {
-        font-size: 1.3rem !important;
+      /* Photo scales with the text */
+      .resume-profile-image {
+        max-width: 7.5rem !important;
       }
-      /* Larger contact details (top right) */
+      /* Summary under the photo */
+      .resume-intro {
+        font-size: 1.1rem !important;
+      }
       .resume-contact {
         font-size: 1rem !important;
       }
-      /* Larger side column: Education, Skills, Languages, Interests */
+      /* Main column (work experience, projects, information) gets the most size */
+      .resume-main .item-title {
+        font-size: 1.2rem !important;
+      }
+      .resume-main .item-meta {
+        font-size: 0.9rem !important;
+      }
+      .resume-main .item-content {
+        font-size: 1.02rem !important;
+      }
+      /* Side column (education, skills, languages, interests) */
       .resume-aside .item,
       .resume-education-list,
       .resume-awards-list,
       .resume-lang-list,
       .resume-interests-list {
-        font-size: 1.1rem !important;
+        font-size: 1rem !important;
       }
       .resume-aside .item-title {
-        font-size: 1.2rem !important;
+        font-size: 1.15rem !important;
       }
       .resume-degree-time-org,
       .resume-degree-time {
-        font-size: 0.95rem !important;
+        font-size: 0.85rem !important;
       }
     `
   });
@@ -164,8 +193,8 @@ async function findFitScale(page, f) {
   await new Promise((resolve) => setTimeout(resolve, 500));
 
   for (const f of formats) {
-    const scale = await findFitScale(page, f);
-    console.log(`${f.format}: using scale ${scale.toFixed(3)}`);
+    const { scale, px } = await fitFontSize(page, f);
+    console.log(`${f.format}: font ${px.toFixed(2)}px, scale ${scale.toFixed(3)}`);
 
     await page.pdf({
       path: f.file,
