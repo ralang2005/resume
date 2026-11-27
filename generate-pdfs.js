@@ -106,6 +106,19 @@ async function fitFontSize(page, f) {
       .pdf-cta {
         display: none !important;
       }
+      /* Keep the theme credit, but make it small and tight so it costs little space */
+      .footer {
+        padding-top: 0.5rem !important;
+        padding-bottom: 0 !important;
+      }
+      .footer small.copyright {
+        font-size: 0.7rem !important;
+        line-height: 1.2 !important;
+      }
+      /* Hide the bare "year (c)" line under the credit (the credit itself stays) */
+      .footer small.copyright:last-of-type {
+        display: none !important;
+      }
       /* Photo scales with the text */
       .resume-profile-image {
         max-width: 7.5rem !important;
